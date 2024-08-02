@@ -1,29 +1,29 @@
 # Synopsys NPX/VPX Linux Kernel Drivers Porting Guide
 
-## Build Environment and requirements:
+## Build Environment and Requirements
 
-Buildroot environment is used to build required toolchain and Linux system image for supported platform.
-These instructions are written based on ARC HS host processor, with specific instructions for adapting to ARM host where required.
+You can use the Buildroot environment to build the required toolchain and Linux system image for the supported platform.
+These instructions are written based on an ARC HS host processor, with specific instructions for adapting to an ARM host where required.
 
-Linux Desktop/Serve Host Environment:
+Linux host environment (desktop or server):
   * Linux Ubuntu 20.04 distro or equivalent
 
-Information about packages necessary for buildroot can be found at: https://buildroot.org/downloads/manual/manual.html#requirement
+Information about packages necessary for Buildroot is available at: https://buildroot.org/downloads/manual/manual.html#requirement
 
-To setup buildroot environment, download buildroot sources and switch to the stable 2023.11 tag:
+To setup the Buildroot environment, download the Buildroot sources and switch to the stable 2023.11 tag:
 ```
  git clone https://github.com/buildroot/buildroot.git
  cd ./buildroot
  git checkout 2023.11
 ```
 
-## Driver code
+## Driver Code
 
-The Synopsys NPX/VPX Linux drivers are available as part of the MetaWare MX toolchain in the form of diff patches for the Linux 5.15 and 6.6 kernel source trees as well as from linux kernel source repository on github:
+The Synopsys NPX and VPX Linux drivers are available as part of the MetaWare MX toolchain in the form of `diff` patches for the Linux 5.15 and 6.6 kernel source trees as well as from the Linux kernel source repository on GitHub:
 
 https://github.com/foss-for-synopsys-dwc-arc-processors/snps-accel-linux
 
-### Get Linux kernel source and apply the patch with the drivers
+To get the Linux kernel source and apply the patch with the drivers:
 ```
  git clone https://github.com/torvalds/linux.git
  cd linux
@@ -31,23 +31,23 @@ https://github.com/foss-for-synopsys-dwc-arc-processors/snps-accel-linux
  cp ~/0001-snps-accel-6.6.patch ./
  patch -p1 -i 0001-snps-accel-6.6.patch
 ```
-Get Linux kernel tree with the drivers:
+To get the Linux kernel tree with the drivers:
 ```
  git clone https://github.com/foss-for-synopsys-dwc-arc-processors/snps-accel-linux.git
 ```
-The default branch contains only README with brief instruction. Please select the required branch manually to access the certain kernel source tree with the NPX/VPX drivers. 
+The default branch contains only a README file with brief instructions. Select the required branch manually to access a specific kernel source tree with the NPX and VPX drivers. 
 
 Stable branches:
 * snps_accel-v5.15 - the Linux 5.15 kernel source trees with the drivers 
 * snps_accel-v6.6 - the Linux 6.6 kernel source trees with the drivers 
 
-Switch to the required branch
+Switch to the required branch:
 ```
  git switch snps_accel-v5.15
 ```
-### Files Hierarchy
+### File Hierarchy
 
-The NPX/VPX drivers location in the Linux device tree
+The NPX and VPX drivers location in the Linux device tree is show below.
 ```
 [Linux kernel source tree top directory]
 |-- drivers
@@ -85,37 +85,37 @@ The NPX/VPX drivers location in the Linux device tree
 
 ### Drivers description
 
-The NPX/VPX drivers stack implements several drivers to cover all the requirements of userspace runtimes such as the Synopsys NN Runtime for NPX for privileged functions access. It includes the following drivers:
+The NPX and VPX drivers stack implements several drivers to cover all the requirements of user-space runtime such as the Synopsys NN Runtime for NPX for privileged-function access. It includes the following drivers:
 
-- **snps_accel_rproc** - the driver in the remoteproc framework to setup VPX and NPX processors, upload and start processors firmware. It allows to use common remoteproc controls in /sys/class/remoteproc
+- **snps_accel_rproc** - driver in the remoteproc framework for setting up VPX and NPX processors, and uploading and starting processor firmware. It enables use of the common remoteproc controls in `/sys/class/remoteproc`.
 
-- **snsp_arcsync** - the platform driver to manage instances of ARCSync IP present in a given SoC. It provides functions to control NPX/VPX processors reset/start/stop/power_on/power_off and allows to receive notification via ARCSync interrupts to the host. This driver doesn't provide an API for user space clients.
+- **snsp_arcsync** - platform driver for managing instances of ARCSync IP present in a given SoC. It provides functions to control reset/start/stop/power_on/power_off for NPX and VPX processors and lets you receive notifications by means of ARCSync interrupts to the host. This driver doesn't provide an API for user-space clients.
 
-- **snps_accel_app** - the platform driver to facilitate user space runtime access to the kernel-space objects such as accelerator shared memory region, ARCSync MMIO, notification interrupts and DMA buffers.
+- **snps_accel_app** - platform driver for facilitating user-space runtime access to kernel-space objects such as the accelerator shared-memory region, ARCSync MMIO, notification interrupts, and DMA buffers.
 
-### Enabling drivers in the kernel config
+### Enabling Drivers in the Kernel Config
 
-To enable accelerator drivers, select options (these options will appear if the patch with drivers correctly applied) do 'make menuconfig' and select options:
+To enable accelerator drivers, select options do 'make menuconfig' and select options as shown below. The options appear if the patch with the drivers is correctly applied.
 ```
 SNPS_ACCEL_APP=y
 SNPS_ACCEL_RPROC=y
 ```
-It is possible to build the drivers as kernel modules. The NPX/VPX drivers require several extra nodes in the kernel Device Tree Source file 
-with the description of accelerator resources. The drivers DTS nodes and their configuration are described in detail below.
+It is possible to build the drivers as kernel modules. The NPX and VPX drivers require several extra nodes in the kernel device-tree source file 
+with the description of accelerator resources. The drivers' DTS nodes and their configuration are described in detail below.
 
-### Building the linux image
+### Building the Linux Image
 
-If you have a kernel config for your SoC chip/board, a correct Device Tree Source file, a file with prepared rootfs and a cross toolchain, you can build a linux image from a linux source tree:
+If you have a kernel config for your SoC chip or board, a correct device-tree Source file, a file with a prepared rootfs, and a cross toolchain, you can build a Linux image from a Linux source tree:
 ```
  ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- make -j8 CONFIG_INITRAMFS_SOURCE=../rootfs.cpio
 ```
 Another way is to use build environments such as Buildroot or YOCTO, to simplify and automate the process of building a complete Linux system for an embedded system using cross-compilation.
 
-## Preparing linux image with NPX/VPX driver using the buildroot environment:
+## Preparing a Linux Image with a NPX or VPX Driver Using the Buildroot Environment
 
 The following steps describe how to add Synopsys accelerator drivers to a system Linux image.
 
-In the buildroot environment run ```make menuconfig``` and choose desired Linux kernel version (6.6 used in example below) :
+In the buildroot environment run ```make menuconfig``` and choose desired Linux kernel version (6.6 used in the example below) :
 ```  
  make menuconfig
 ```
@@ -124,35 +124,35 @@ Set the following options:
 BR2_LINUX_KERNEL_CUSTOM_VERSION=y
 BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.6"
 ```
-If you have a patch with the driver, put the diff patch file to the *buildroot/linux/6.6* directory to allow buildroot to apply this patch before building.
+If you have a patch with the driver, put the `diff` patch file in the `buildroot/linux/6.61 directory to allow Buildroot to apply this patch before building.
 
-If you have using the Linux kernel tree with integrated NPX/VPX drivers from github you can create local.mk file in your buildroot directory and specify path for the directory with the kernel code:
+If you are using the Linux kernel tree with integrated NPX and VPX drivers from GitHub you can create a `local.mk` file in your Buildroot directory and specify the path for the directory with the kernel code:
 ```
  echo "LINUX_OVERRIDE_SRCDIR=path/to/linux/kernel/src" > local.mk
 ```
-Set the directory containing the accelerators firmware image(S) and extra host apps that should be copied to the root file system of the image:
+Set the directory containing the accelerator firmware image(s) and extra host apps to copy to the root file system of the image:
 ```
 BR2_ROOTFS_OVERLAY="$(O)/override"
 ```
 Set post-build script:
 
-One additional step is needed to copy the driver public UAPI header to the toolchain sysroot directory to be able to use application helper driver API header in user-space applications. To do this, create a post-build script in buildroot directory, for example:
+One additional step is needed to copy the driver public UAPI header to the toolchain `sysroot` directory to enable the use of application helper driver API headers in user-space applications. To do this, create a post-build script in the Buildroot directory, for example:
 ```
  echo '#!/bin/sh' > board/synopsys/npp/post-build.sh
  echo 'cp $BUILD_DIR/linux-6.6/include/uapi/misc/snps_accel.h  $STAGING_DIR/usr/include/misc' >> board/synopsys/npp/post-build.sh
  chmod +x board/synopsys/npp/post-build.sh
 ```
-Then set ROOTFS_POST_BUILD_SCRIPT option:
+Then set the ROOTFS_POST_BUILD_SCRIPT option:
 ```
 BR2_ROOTFS_POST_BUILD_SCRIPT="board/synopsys/npp/post-build.sh"
 ```
-Ensure that you have a Linux config file for your host CPU (SoC) and this
-config is specified in the buildroot config and the correct Device Tree Source 
+Ensure that you have a Linux config file for your host CPU (SoC) and that this
+config is specified in the Buildroot config, and that the correct device-tree source 
 file is used:
 ```
 BR2_LINUX_KERNEL_DEFCONFIG="npu_platform_host_cpu_config"
 ```
-If a previous build exists, clear the Linux kernel source directory in order to apply patches 
+If a previous build exists, clear the Linux kernel source directory so that you can apply patches 
 in the next build:
 ```
  make linux-dirclean
@@ -161,32 +161,32 @@ Run ```linux menuconfig``` and enable accelerator drivers:
 ```
  make linux-menuconfig
 ```
-To enable accel drivers select options:
+To enable accel drivers, select options:
 ```
 SNPS_ACCEL_APP=y
 SNPS_ACCEL_RPROC=y
 ```
-After completed all above changes build the linux image:
+After completing all the above changes, build the Linux image:
 ```
   make
 ```
 
 ## Device Tree Source (DTS) Bindings
 
-To bring-up the NPX/VPX drivers, a kernel DTS file should be updated correctly with
+To bring-up the NPX and VPX drivers, update the kernel DTS file with
 the proper accelerator resources description.
 
-### Structure of special DTS accelerator nodes
+### Structure of Special DTS Accelerator Nodes
 
-Each accelerator chip (SoC) with NPX and VPX cores must have their own snps_accel node with the ```"snps,accel"``` compatible label.
-For each node the **snps_accel_app** driver creates an accelerator instance.
+Each accelerator chip (SoC) with NPX and VPX cores must have its own `snps_accel` node with a ```"snps,accel"``` compatible label.
+The `snps_accel_app` driver creates an accelerator instance for each node.
 
-Each accelerator node may have one or several remoteproc nodes with a description of the core or cores and the firmware that will run on these cores. Each remoteproc node must have compatible label ```"snps,npx-rproc"``` or ```"snps,vpx-rproc"```.
-Based on the properties in the remoteproc node the **snps_accel_rproc** driver configures NPX/VPX groups, cores and starts execution of the firmware.
+Each accelerator node may have one or several remoteproc nodes with a description of the core or cores and the firmware that runs on these cores. Each remoteproc node must have a compatible label: ```"snps,npx-rproc"``` or ```"snps,vpx-rproc"```.
+Based on the properties in the remoteproc node the `snps_accel_rproc` driver configures NPX or VPX groups and cores and starts execution of the firmware.
 
-Each accelerator node may have one or several application nodes with a description of resources that will be accessible to the user space driver and user space clients. Each application node must have a compatible label ```"snps,accel-app"```. For each node with this label the **snps_accel_app** driver creates an application device instance and creates character device with index in ```/dev/snps/arcnetN/appM```, where _M_ - device index, _N_ - index of ARCnet (ARCSync).
+Each accelerator node may have one or several application nodes with a description of the resources accessible to the user-space drivers and user-space clients. Each application node must have a compatible label ```"snps,accel-app"```. For each node with this label the `snps_accel_app` driver creates an application device instance and creates character device with index in ```/dev/snps/arcnet<N>/app<M>```, where `<M>` is the device index, and `<N>` is the index of ARCnet (ARCSync).
 
-For example, for the configuration with two different firmware for NPX cores and one firmware for VPX core and separate Linux host applications for NPX and VPX the configuration of nodes in DTS will have the following high-level structure.
+For example, for a configuration with two different firmware instances for NPX cores and one firmware instance for an VPX core and separate Linux host applications for NPX and VPX, the configuration of nodes in DTS has the following high-level structure.
 ```
 snps_accel ---
              |---remoteproc_npx0
@@ -195,14 +195,14 @@ snps_accel ---
              |---app_npx
              |---app_vpx
 ```
-In addition to the accelerator node ```snps_accel``` the accelerator configuration in Device Tree should contain two extra types of nodes: ARCSync IP (control unit) node and NPX configuration node.
+In addition to the accelerator node ```snps_accel``` the accelerator configuration in device tree should contain two extra types of nodes: an ARCSync IP (control unit) node and an NPX configuration node.
 
-The ARCSync node must contain compatible label ```"snps,arcsync"```. If system has several ARCSync IP units, ARCSync node for each control unit should be added. For each node with the ```"snps,arcsync"``` compatible label the snps_arcsync driver creates an instance.
-The snps_arcsync driver provides internal API for the snps_accel_app and snps_accel_rproc driver to control NPX and VPX cores through the ARCSync unit. Each remoteproc and application node must contain property ```snps,arcsync-ctrl``` with the reference to the ARCsync node.
+The ARCSync node must contain a compatible ```"snps,arcsync"``` label. If the system has several ARCSync IP units, add the ARCSync node for each control unit. For each node with the ```"snps,arcsync"``` compatible label the snps_arcsync driver creates an instance.
+The `snps_arcsync` driver provides an internal API for the `snps_accel_app` and the `snps_accel_rproc` driver to control NPX and VPX cores through the ARCSync unit. Each remoteproc and application node must contain a property ```snps,arcsync-ctrl``` with the reference to the ARCsync node.
 
-The NPX config node contains the address of the NPX AXI configuration interface MMIO and a set of Cluster Network parameters which are used by the snps_accel_rproc driver to setup NPX Cluster Network. The first remoteproc node for NPX processors should contain property ```snps,npu-cfg``` with the reference to the NPX config node to perform initial Cluster Network setup.
+The NPX config node contains the address of the NPX AXI configuration interface MMIO and a set of cluster-network parameters used by the `snps_accel_rproc` driver to set up the NPX cluster network. The first remoteproc node for NPX processors should contain a property ```snps,npu-cfg``` with a reference to the NPX config node to perform initial cluster-network setup.
 
-## Device Tree Source (DTS) properties description and usage notes
+## Device Tree Source Properties and Usage 
 
 ### Top level snps_accel node properties:
 ```
@@ -222,7 +222,7 @@ snsp_accel@0 {
 ```
 **compatible**
 
-The top-level node with the accelerator description should contain compatible property with the ```"snps,accel"``` and ```"simple-bus"``` labels.
+The top-level node with the accelerator description should contain a `compatible` property with the ```"snps,accel"``` and ```"simple-bus"``` labels.
 
 ```"snps,accel"``` – compatible string for driver matching
 
@@ -230,13 +230,13 @@ The top-level node with the accelerator description should contain compatible pr
 
 **#address-cells and #size-cells**
 
-Within an accelerator node (snps_accel) and in child nodes the device address (DA) must be used to describe shared memory regions.
-The accelerator has shared memory in 32-bit address space.
+Within an accelerator node (`snps_accel`) and in child nodes the device address (DA) must be used to describe shared memory regions.
+The accelerator has shared memory in the 32-bit address space.
 ```
 #address-cells = <1>;
 #size-cells = <1>;
 ```
-Set address and size cells number to one for convenience. This should be enough for a 32-bit space.
+Set the address and size cells number to `1` for convenience. This should be enough for a 32-bit space.
 
 **reg**
 
