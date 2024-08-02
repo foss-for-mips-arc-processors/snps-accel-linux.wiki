@@ -75,7 +75,7 @@ The NPX and VPX drivers location in the Linux device tree is show below.
     |-- arc
         |-- boot
             |-- configs
-                |--haps_hs_npp_defconfig      -> Example of the kernel defconfig for the NPU protoryping
+                |--haps_hs_npp_defconfig      -> Example of the kernel defconfig for the NPU prototyping
                                                  platform with ARC host (NPP)
             |-- dtc
                 |-- zebu_hs_npp.dts           -> Example of the DTS file for the NPP running on ZeBu
@@ -178,13 +178,13 @@ the proper accelerator resources description.
 
 ### Structure of Special DTS Accelerator Nodes
 
-Each accelerator chip (SoC) with NPX and VPX cores must have its own `snps_accel` node with a ```"snps,accel"``` compatible label.
+Each accelerator chip (SoC) with NPX and VPX cores must have its own `snps_accel` node with a ```"snps,accel"``` `compatible` label.
 The `snps_accel_app` driver creates an accelerator instance for each node.
 
-Each accelerator node may have one or several remoteproc nodes with a description of the core or cores and the firmware that runs on these cores. Each remoteproc node must have a compatible label: ```"snps,npx-rproc"``` or ```"snps,vpx-rproc"```.
+Each accelerator node may have one or several remoteproc nodes with a description of the core or cores and the firmware that runs on these cores. Each remoteproc node must have a `compatible` label: ```"snps,npx-rproc"``` or ```"snps,vpx-rproc"```.
 Based on the properties in the remoteproc node the `snps_accel_rproc` driver configures NPX or VPX groups and cores and starts execution of the firmware.
 
-Each accelerator node may have one or several application nodes with a description of the resources accessible to the user-space drivers and user-space clients. Each application node must have a compatible label ```"snps,accel-app"```. For each node with this label the `snps_accel_app` driver creates an application device instance and creates character device with index in ```/dev/snps/arcnet<N>/app<M>```, where `<M>` is the device index, and `<N>` is the index of ARCnet (ARCSync).
+Each accelerator node may have one or several application nodes with a description of the resources accessible to the user-space drivers and user-space clients. Each application node must have a `compatible` label ```"snps,accel-app"```. For each node with this label the `snps_accel_app` driver creates an application device instance and creates character device with index in ```/dev/snps/arcnet<N>/app<M>```, where `<M>` is the device index, and `<N>` is the index of ARCnet (ARCSync).
 
 For example, for a configuration with two different firmware instances for NPX cores and one firmware instance for an VPX core and separate Linux host applications for NPX and VPX, the configuration of nodes in DTS has the following high-level structure.
 ```
@@ -197,7 +197,7 @@ snps_accel ---
 ```
 In addition to the accelerator node ```snps_accel``` the accelerator configuration in device tree should contain two extra types of nodes: an ARCSync IP (control unit) node and an NPX configuration node.
 
-The ARCSync node must contain a compatible ```"snps,arcsync"``` label. If the system has several ARCSync IP units, add the ARCSync node for each control unit. For each node with the ```"snps,arcsync"``` compatible label the snps_arcsync driver creates an instance.
+The ARCSync node must contain a compatible ```"snps,arcsync"``` label. If the system has several ARCSync IP units, add the ARCSync node for each control unit. For each node with the ```"snps,arcsync"``` `compatible` label the snps_arcsync driver creates an instance.
 The `snps_arcsync` driver provides an internal API for the `snps_accel_app` and the `snps_accel_rproc` driver to control NPX and VPX cores through the ARCSync unit. Each remoteproc and application node must contain a property ```snps,arcsync-ctrl``` with the reference to the ARCsync node.
 
 The NPX config node contains the address of the NPX AXI configuration interface MMIO and a set of cluster-network parameters used by the `snps_accel_rproc` driver to set up the NPX cluster network. The first remoteproc node for NPX processors should contain a property ```snps,npu-cfg``` with a reference to the NPX config node to perform initial cluster-network setup.
@@ -230,7 +230,7 @@ The top-level node with the accelerator description should contain a `compatible
 
 **#address-cells and #size-cells**
 
-Within an accelerator node (`snps_accel`) and in child nodes the device address (DA) must be used to describe shared memory regions.
+Within an accelerator node (`snps_accel`) and in child nodes the device address (DA) must be used to describe shared-memory regions.
 The accelerator has shared memory in the 32-bit address space.
 ```
 #address-cells = <1>;
@@ -240,8 +240,8 @@ Set the address and size cells number to `1` for convenience. This should be eno
 
 **reg**
 
-The ```reg``` property is used to describe location of the entire accelerator shared memory in pairs of ```<address>``` and ```<size>```. This property must contain the device address (DA), not the CPU address. The drivers don't map this entire shared memory region. This value is used by the 
-remoteproc and accel_app drivers to check that their shared memory regions, specified in the remoteproc and application child nodes are in the correct range.
+The ```reg``` property describes the location of the entire accelerator shared memory in pairs of ```<address>``` and ```<size>```. This property must contain the device address (DA), not the CPU address. The drivers don't map this entire shared memory region. This value is used by the 
+```remoteproc``` and ```accel_app``` drivers to check that their shared-memory regions, specified in the remoteproc and application child nodes, are in the correct range.
 
 **ranges**
 
@@ -250,29 +250,28 @@ in the child address space. The size of each field is determined by taking the c
 
 The remoteproc driver reads the ```ranges``` property and calculates the offset between the device and the CPU address. This offset is needed to correctly locate the firmware loadable sections linked with the device address.
 
-_Usage examples reg and ranges:_
+Usage examples reg and ranges:
 
-The system has 64Mb shared memory region between the accelerator and the host CPU. The accelerator and the host CPU view this memory at address `0xC0000000`. This is
-situation with 1-to-1 translation, no offset. The description of the shared memory
+The system has a 64 Mb shared-memory region between the accelerator and the host CPU. The accelerator and the host CPU view this memory at address 0xC0000000. Translation is one-to-one, with no offset. The description of this shared-memory
 region should be the following:
 ```
 reg = <0x0 0xC0000000 0x0 0x4000000>;
 ranges = <0xC0000000 0x0 0xC0000000 0x4000000>;
 ```
-The system has 64Mb shared memory region between the accelerator and the host CPU. The accelerator address `0xD0000000`, but the host CPU has shared memory at `0xC0000000`. This is situation with `-0x10000000` device to CPU translation offset. 
-The description of the shared memory region in this case should be the following:
+The system has a 64 Mb shared-memory region between the accelerator and the host CPU. The accelerator address is 0xD0000000, but the host CPU has shared memory at 0xC0000000. There is a -0x10000000 device-to-CPU translation offset. 
+The description of this shared-memory region should be the following:
 ```
 reg = <0x0 0xD0000000 0x0 0x4000000>;
 ranges = <0xD0000000 0x0 0xC0000000 0x4000000>;
 ```
-The default dts files contain the following description:
+The default DTS files contain the following description:
 ```
 reg = <0x0 0x00000000 0x0 0x8000000>;
 ranges = <0x00000000 0x0 0x00000000 0x8000000>;
 ```
-This default config tells the accelerator and remoteproc drivers consider the first 2Gb of CPU address space as a shared memory with 1-to-1 memory translation and allows drivers to use this region for the firmware code and runtime data.
+This default config tells the accelerator and remoteproc drivers to consider the first 2 GB of CPU address space as shared memory with one-to-one memory translation and allows drivers to use this region for the firmware code and runtime data.
 
-### remoteproc driver node properties:
+### remoteproc Driver Node Properties
 ```
 	remoteproc_npx0: remoteproc_npx@0x8000000 {
 		compatible = "snps,npx-rproc";
@@ -288,11 +287,11 @@ This default config tells the accelerator and remoteproc drivers consider the fi
 
 **compatible**
 
-Each remoteproc node for the accelerator must contain `"snps,npx-rproc"` or `"snps,vpx-rproc"` compatible label. Use the `"snps,vpx-rproc"` compatible label if remoteproc driver starts VPX cores. Use the `"snps,npx-rproc"` compatible label for NPX cores. For NPX cores the driver (if this is described in DTS) performs additional NPX groups and NPX Cluster Network setup.
+Each remoteproc node for the accelerator must contain a ```compatible``` label with `"snps,npx-rproc"` or `"snps,vpx-rproc"`. Use the `"snps,vpx-rproc"` ```compatible``` label if the remoteproc driver starts the VPX cores. Use the `"snps,npx-rproc"` ```compatible``` label for NPX cores. For NPX cores the driver (if it is described in the DTS) performs additional setup of NPX groups and the NPX cluster network.
 
 **reg**
 
-The reg property describes shared memory regions for firmware loadable sections. The remoteproc framework requires static memory definition for a firmware code. Memory for all loadable sections that remoteproc driver loads must be specified in the reg property. The driver maps regions specified in the reg property before elf sections load. If multiple shared memory regions are needed for firmware, they can be added as a comma-separated array:
+The ```reg``` property describes shared-memory regions for firmware loadable sections. The remoteproc framework requires a static memory definition for firmware code. Memory for all loadable sections that the remoteproc driver loads must be specified in the ```reg``` property. The driver maps regions specified in the ```reg``` property before ELF sections load. If multiple shared-memory regions are needed for firmware, they can be added as a comma-separated array:
 ```
 reg = <0x10000000 0x100000>,
       <0x10200000 0x100000>,
@@ -301,37 +300,37 @@ reg = <0x10000000 0x100000>,
 
 **firmware-name**
 
-The firmware-name contains firmware file name in `/lib/firmware` directory. The driver
-looks for the firmware file with the name specified in this property. The firmware name can be changed lately by writing to the remoterpoc sysfs entry
+The ```firmware-name``` property contains the firmware file name in the `/lib/firmware` directory. The driver
+looks for the firmware file with the name specified in this property. The firmware name can be changed later by writing to the remoterpoc sysfs entry
 _firmware_:
 ```
 	$ echo new_firmware.elf > /sys/class/remoteproc/remoteproc0/firmware
 ```
 **snps,npu-cfg**
 
-The `snps,npu-cfg` property contains a reference (phandle) to a NPX config node. This property tells the driver to read the NPU Cluster Network description from the NPX config node and perform the Cluster Network setup. The NPU Cluster Network setup should be done once. If the accelerator description contains several remoteproc nodes for NPX cores only one node, the first one should contain the `snps,npu-cfg` property with the NPX config node reference.
+The `snps,npu-cfg` property contains a reference (phandle) to a NPX config node. This property tells the driver to read the NPU Cluster network description from the NPX config node and perform the cluster-network setup. The NPU cluster-network setup should be done once. If the accelerator description contains several remoteproc nodes for NPX cores only the first node should contain the `snps,npu-cfg` property with the NPX config node reference.
 
 **snps,arcsync-ctrl**
 
-The `snps,acrsync-ctrl` property contains a reference (phandle) to a ARCSync node. This property allows the remoteproc driver to get ARCSync device reference from the arcsync driver and to address certain ARCSync control unit. If several ARCSync presence in the system different accelerators may reference to a different ARCSync by this property.
+The `snps,acrsync-ctrl` property contains a reference (phandle) to a ARCSync node. This property allows the remoteproc driver to get the ARCSync device reference from the ```arcsync``` driver and to address the specific ARCSync control unit. If several instances of ARCSync are present in the system, different accelerators can reference a different ARCSync unit by this property.
 
 **snps,arcsync-cluster-id**
 
-This property allows driver to know the accelerator cluster identifier (cluster number) visible to the ARCSync interface. Each processor (cluster) in the system controlled by the ARCSync unit has a unique cluster identifier. The driver uses this identifier to calculate core id and to send control commands to the cores though the ARCSync driver. This property is not an array, only one cluster number can be specified.
+This property tells the driver the accelerator cluster identifier (cluster number) visible to the ARCSync interface. Each processor (cluster) in the system controlled by the ARCSync unit has a unique cluster identifier. The driver uses this identifier to calculate the core ID and to send control commands to the cores though the ARCSync driver. This property is not an array; only one cluster number can be specified.
 
 For example, the NPP development platform has the following cluster identifiers: _NPX - 0_, _VPX - 1_, _host CPU - 2_;
 
 **snps,arcsync-core-id**
 
-The `snps,arcsync-core-id` property contains one or more core numbers. These numbers are core numbers inside the cluster. For example, for NPX cluster that has one L2 and four L1 cores numbers for `snps,arcsync-core-id` will be: _L2 - 0_, _L1<sub>0</sub> - 1_, _L1<sub>1</sub> - 2_,
+The `snps,arcsync-core-id` property contains one or more core numbers. These numbers are core numbers inside the cluster. For example, for an NPX cluster that has one L2 and four L1 cores numbers, the `snps,arcsync-core-id` is _L2 - 0_, _L1<sub>0</sub> - 1_, _L1<sub>1</sub> - 2_,
 _L1<sub>2</sub> - 3_, _L1<sub>3</sub> - 4_.
-The remoteproc driver uses `cluster-id` and `core-id` to send control commands to the certain core through the arcsync driver functions calls. The arcsync driver calculates effective core-id base on cluster-id and core-id received from the remotproc driver.
+The remoteproc driver uses the `cluster-id` and `core-id` to send control commands to a specific core through ARCSync driver function calls. The ARCSync driver calculates the effective `core-id` based on the `cluster-id` and the `core-id` received from the remotproc driver.
 
-If the firmware is single core only one number should be specified. Several core numbers can be specified only for the firmware with SMP support, as the driver initializes all cores with one reset vector.
+If the firmware is single-core, specify only one number. Several core numbers can be specified only for firmware with SMP support, as the driver initializes all cores with one reset vector.
 
 **snps,auto-boot**
 
-This property tells the driver to upload firmware and start cores during the driver start. Without this option the firmware can be started lately by writing to the remoteproc sysfs entry _state_:
+This property tells the driver to upload firmware and start cores during the driver startup. Without this option the firmware can be started later by writing to the remoteproc sysfs entry _state_:
 ``` 
  echo start > /sys/class/remoteproc/remoteproc0/state
 ```
@@ -347,27 +346,27 @@ This property tells the driver to upload firmware and start cores during the dri
 
 **compatible**
 
-Each application node must contain `"snps,accel-app"` compatible label. For each node with this label the snps_accel_app driver creates an application device instance and creates a character device.
+Each application node must contain an `"snps,accel-app"` `compatible` label. For each node with this label the `snps_accel_app` driver creates an application device instance and creates a character device.
 
 **reg**
 
-The reg property describes a region in the accelerator shared memory reserved for the core firmware runtime (control structures, communication queues, buffers). The firmware and userspace host application share this region. The driver reads only one the first region from the `reg` property.
+The `reg` property describes a region in the accelerator shared memory reserved for the core firmware runtime (control structures, communication queues, buffers). The firmware and user-space host application share this region. The driver reads only the first region from the `reg` property.
 
 _Usage notes:_
 
-The integrator is responsible for specifying the correct amount of shared memory for the firmware and host userspace application. The size must match the amount of available shared memory and the accelerator firmware and userspace application requirements. A userspace application is allowed to
-mmap this region to its own address space to access it, and an incorrect value in this property can cause the userspace application to crash if it needs to access outside the allowed space.
+The integrator is responsible for specifying the correct amount of shared memory for the firmware and host user-space application. The size must match the amount of available shared memory and the accelerator firmware and user-space application requirements. A user-space application is allowed to
+map this region to its own address space to access it, and an incorrect value in this property can cause the user-space application to crash if it needs to access memory outside the allowed space.
 
 **snps,arcsync-ctrl**
 
-The `snps,acrsync-ctrl` property contains a reference (phandle) to an ARCSync node. This property allows the application driver to get ARCsync device reference from the arcsync driver and to address certain ARCSync control unit and to receive notifications about interrupts from this unit. If several ARCSync presence in the system different accelerators may reference to a different ARCSync by this property.
+The `snps,acrsync-ctrl` property contains a reference (phandle) to an ARCSync node. This property allows the application driver to get an ARCsync device reference from the ARCsync driver and to address the specific ARCSync control unit and to receive notifications about interrupts from this unit. If several ARCSync units are present in the system different accelerators may reference different ARCSync units by this property.
 
 **interrupts**
 
-The interrupts property contains interrupt specifier, that describe certain interrupt line. The interrupts property is the default device tree property. For a full technical description refer to the ePAPR v1.1 specification.
-The specifier in the `interrupts` property must match with one of IRQs in the ARCSync node. The driver doesn't install its own ISR, but it uses this number to request notifications from the ARCsync driver. The driver reads only the first interrupt specifier and can work only with one interrupt.
+The `interrupts` property contains an interrupt specifier that describes the specific interrupt line. The `interrupts` property is the default device-tree property. For a full technical description, see the ePAPR v1.1 specification.
+The specifier in the `interrupts` property must match with one of IRQs in the ARCSync node. The driver doesn't install its own interrupt-service routine, but instead uses this number to request notifications from the ARCsync driver. The driver reads only the first interrupt specifier and can work only with one interrupt.
 
-### ARCSync driver node properties:
+### ARCSync Driver Node Properties
 ```
 	arcsync0: arcsync@d4000000 {
 		compatible = "snps,arcsync";
@@ -380,7 +379,7 @@ The specifier in the `interrupts` property must match with one of IRQs in the AR
 
 **compatible**
 
-The ARCSync node must contain `"snps,arcsync"` compatible label. For each node with this label the snps_arcsync driver creates a device instance.
+The ARCSync node must contain an `"snps,arcsync"` `compatible` label. For each node with this label the `snps_arcsync` driver creates a device instance.
 
 **reg**
 
@@ -388,19 +387,19 @@ This property contains the address and size of the ARCsync MMIO region.
 
 **snps,arcnet-id**
 
-The logical ARCSync (ARCNet) identifier. This option can be skipped. The default value - 0. The logical ARCSync identifier is used by the application driver to create character device in certain ARCNet: `/dev/snps/arcnetN/appM`, where _N_ - index of ARCnet (ARCSync), _M_ - device index.
+The logical ARCSync (ARCnet) identifier. This option can be skipped. The default value is `0`. The logical ARCSync identifier is used by the application driver to create character device in a specific ARCnet: `/dev/snps/arcnet<N>/app<M>`, where `<N>` is the index of the ARCnet (ARCSync), and `<M>` is the device index.
 
 **snps,host-cluster-id**
 
-This property describes the host processor (cluster) identifier as it is visible to the ARCsync interface. This value is needed to the arcsync driver to calculate offset in the ARCSync MMIO to manage host interrupts (for interrupt ACK).
+This property describes the host processor (cluster) identifier as it is visible to the ARCsync interface. This value is needed for the ARCsync driver to calculate the offset in the ARCSync MMIO to manage host interrupts (for interrupt ACK).
 
 **interrupts**
 
-The interrupts property contains interrupt specifiers, that describe certain ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets ISR for each interrupt.
+The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt.
 
-### NPU config node properties:
+### NPU Config Node Properties
 
-The remoteproc driver for the NPX processor reads properties from the NPU config  node and performs groups setups and Cluster Network setup. 
+The remoteproc driver for the NPX processor reads properties from the NPU config  node and performs group setups and cluster-network setup. 
 The driver finds this node by the `phandle` reference in the `snps,npu-cfg` property in the remoteproc node.
 ```
 	npu_cfg0: npu_cfg@d3000000 {
@@ -421,7 +420,7 @@ This property contains the address and size of the NPX AXI configuration interfa
 
 **snps,npu-slice-num**
 
-Number of L1 slices of the NPX processor. This is the main property for the NPX remoteproc driver, the driver counts all other CLN setup options based in this property.
+Number of L1 slices in the NPX processor. This is the main property for the NPX remoteproc driver. The driver counts all other CLN setup options based on this property.
 
 **snps,npu-group-num**
 
@@ -434,40 +433,40 @@ Number of groups in the NPX processor. If number of groups is not specified, the
 
 **snps,cln-map-start**
 
-The start offset (address) of DMI mappings in the Cluster Network address space. The default value is `0xE0000000`.
+The start offset (address) of DMI mappings in the cluster-network address space. The default value is `0xE0000000`.
 
 **snps,csm-size**
 
-The size of the NPX Cluster Shared Memory (CSM). This property can be skipped. The default value - 64 Mb (`0x4000000`).
+The size of the NPX Cluster Shared Memory (CSM). This property can be skipped. The default value is 64 Mb (`0x4000000`).
 
 **snps,csm-banks-per-group**
 
-Number of L2 CSM banks per group. If this property is not specified, the default value is used. Default - 8.
+Number of L2 CSM banks in each group. If this property is not specified, the default value is used. Default is `8`.
 
 **snps,stu-per-group**
 
-Number of STU channels per group. The default value is 2.
+Number of STU channels in each group. The default value is `2`.
 
 **snps,cln-safety-lvl**
 
-This value tells the driver if the NPX processor has functional safety extension or not. The default value is 1. If L1/L2 cores of the NPX processor doesn't have safety registers (no FS extension) the option `snps,cln-safety-lvl` with value 0 should be used.
+This value tells the driver if the NPX processor has a functional-safety extension or not. The default value is `1`. If the L1 and L2 cores of the NPX processor doesn't have safety registers (no FS extension) use option `snps,cln-safety-lvl` with a value of `0`.
 
-_Usage notes:_
+Usage notes:
 
-All these options affect Cluster Network Configuration. In general setup default values should be used. The mandatory parameters are only **reg** and `snps,npu-slice-num`
+All these options affect cluster-network configuration. In general, it is best to use the setup default values. The only mandatory parameters are **reg** and `snps,npu-slice-num`.
 ```
 	npu_cfg0: npu_cfg@d3000000 {
 		reg = <0x0 0xd3000000 0x0 0xF4000>;
 		snps,npu-slice-num = <4>;
 	};
 ```
-The driver implements the recommended CLN configuration. If this configuration is not suitable for the certain chip some changes in code may be needed. First of all, check the _remoteproc/snps/npx_config.c_ file. Good starting point is definitions in the beginning of this file.
+The driver implements a standard CLN configuration. If this configuration is not suitable for a specific chip, some changes in code may be needed. First, check the _remoteproc/snps/npx_config.c_ file. A good starting point is the definitions in the beginning of this file.
 
-For example, some Cluster Network properties like group connections are hardwired to certain ports according to the outgoing shuffle table. The driver implements the recommended table and this table coded in the `groups_map` array. Change values in  this array if you need to change connections map.
+For example, some cluster-network properties, like group connections, are hardwired to specific ports according to the outgoing shuffle table. The driver implements the standard table and this table is coded in the `groups_map` array. Change the values in  this array if you need to change the connections map.
 
-### Reserve host CPU physical address region for cluster shared memory
+### Reserve Host CPU Physical Address Region for Cluster Shared Memory
 
-For some configurations, where shared memory is part of the system memory, it is necessary to exclude the accelerator shared memory region from the system memory pool, this can be done with help of the reserved-memory node:
+For some configurations, where shared memory is part of the system memory, it is necessary to exclude the accelerator shared-memory region from the system-memory pool. You can do so with help of the reserved-memory node:
 ```
 reserved-memory {
 	#address-cells = <2>;
@@ -483,14 +482,14 @@ reserved-memory {
 This description tells the kernel memory manager that it should not use the region with PA from `0x10000000` to `0x30000000` to allocate system memory.
 
 
-### Use of Linux contiguous memory allocator (CMA)
+### Use of the Linux Contiguous Memory Allocator
 
-The accelerator helper driver supports dma-bufs, it allocates contiguous buffers for dma-bufs. Default Linux physical memory allocator (buddy allocator) not allow to get huge contiguous buffers. Contiguous memory allocator (CMA) allows to overcome this limitation.
-The VPX/NPX driver uses internal Linux kernel DMA framework to allocate buffers in system memory and if CMA is enabled for DMA buffers (the Linux configuration option `CONFIG_DMA_CMA` is set) then the driver requests buffers through the CMA.
+The accelerator helper driver supports `dma-bufs`, and allocates contiguous buffers for `dma-bufs`. The default Linux physical memory allocator (buddy allocator) does not allow getting huge contiguous buffers. The contiguous memory allocator (CMA) lets you overcome this limitation.
+The VPX and NPX driver uses an internal Linux kernel DMA framework to allocate buffers in system memory, and if CMA is enabled for DMA buffers (the Linux configuration option `CONFIG_DMA_CMA` is set), the driver requests buffers through the CMA.
 
-To enable CMA set the kernel configuration option `CONFIG_DMA_CMA`
+To enable CMA, set the kernel configuration option `CONFIG_DMA_CMA`.
 
-In .dts file reserve some memory for the CMA pool. Example of reserve memory node in dts:
+Reserve some memory in the `.dts` file for the CMA pool. Example of a reserved memory node in DTS:
 ```
 reserved-memory {
 	#address-cells = <2>;
@@ -509,15 +508,15 @@ reserved-memory {
 ### Device tree example 1
 
 This example describes a simple configuration for the ARC host based NPP:
-* the accelerator with 4 L1 slices
-* NPU configs MMIO at `0xd3000000`
-* ARCSync MMIO at `0xd4000000`
+* The accelerator has four L1 slices
+* NPU configs MMIO at 0xd3000000
+* ARCSync MMIO is at 0xd4000000
 * ARCSync has two interrupt lines (23 and 22) connected to the host CPU
-* shared memory region `0x10000000 - 0x30000000`
-* 1-to-1 DA-PA translation
-* the remoteproc driver starts one firmware `/lib/firmware/npx-app.elf` on the L2 core (core-id - 0) of the NPX cluster (cluster-id - 0)
-* the firmware linked to the `0x10000000` DA-address and occupied no more than `0x1000000` bytes
-* the application helper driver reserves a region `0x20000000-0x30000000` in the accelerator shared memory for access by the firmware runtime and the host user space driver. The application helper driver receives notifications from the interrupt line 23.
+* The shared memory region is 0x10000000 - 0x30000000
+* One-to-one DA-PA translation
+* The remoteproc driver starts one firmware instance `/lib/firmware/npx-app.elf` on the L2 core (core-id - 0) of the NPX cluster (cluster-id - 0)
+* The firmware is linked at the `0x10000000` DA-address and occupies no more than 0x1000000 bytes
+* The application helper driver reserves a region 0x20000000-0x30000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from the interrupt line 23.
 ```
 	reserved-memory {                     <--- reserve shared memory area if needed
 		#address-cells = <2>;              to exclude from the system ram
@@ -571,18 +570,18 @@ This example describes a simple configuration for the ARC host based NPP:
 
 ### Device tree example 2
 
-This example describes a simple configuration for the ARC host based NPP:
-* the accelerator with 2 L1 slices
-* NPU configs MMIO at `0xd3000000`
-* ARCSync MMIO at `0xd4000000`
+This example describes a simple configuration for an ARC host-based NPP:
+* The accelerator has two L1 slices
+* NPU configs MMIO at 0xd3000000
+* ARCSync MMIO is at 0xd4000000
 * ARCSync has one interrupt line connected to the host CPU - 24
-* shared memory region `0x10000000 - 0x40000000`
-* 1-to-1 DA-PA translation
-* the remoteproc driver starts three different firmware:
-  * firmware for VPX core (cluster-id 0x1, core-id 0x0) - _Deployment_vpx.elf_ has two loadable sections (base - `0x18000000` size - `0x01000000` and base - `0x30001000` size - `0x01000000`)
-  * firmware for NPX L2 core (cluster-id 0x0, core-id 0x1) - _Deployment_l2.elf_ linked at base - `0x20000000 size -0x02000000`
-  * firmware for NPX L1 core (cluster-id 0x0, core-id 0x1) - _Deployment_l1.elf_ linked at base - `0x10000000` size - `0x02000000`
-* the application helper driver reserves a region `0x30000000-0x40000000` in the accelerator shared memory for access by the firmware runtime and the host user space driver. The application helper driver receives notifications from interrupt line 24.
+* The shared memory region is 0x10000000 - 0x40000000
+* One-to-one DA-PA translation
+* The remoteproc driver starts three different firmware instances:
+  * Firmware for VPX core (cluster-id 0x1, core-id 0x0) - _Deployment_vpx.elf_ with two loadable sections (base - `0x18000000` size - `0x01000000` and base - `0x30001000` size - `0x01000000`)
+  * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x1) - _Deployment_l2.elf_ linked at base - `0x20000000 size -0x02000000`
+  * Firmware for NPX L1 core (cluster-id 0x0, core-id 0x1) - _Deployment_l1.elf_ linked at base - `0x10000000` size - `0x02000000`
+* The application helper driver reserves a region 0x30000000-0x40000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from interrupt line 24.
 
 ```
 	npu_cfg0: npu_cfg@d3000000 {
