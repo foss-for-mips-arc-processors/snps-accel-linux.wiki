@@ -508,14 +508,16 @@ reserved-memory {
 ### Device tree example 1
 
 This example describes a simple configuration for the ARC host based NPP:
-* The accelerator has four L1 slices
+* The accelerator has two L1 slices
 * NPU configs MMIO at 0xd3000000
 * ARCSync MMIO is at 0xd4000000
 * ARCSync has two interrupt lines (23 and 22) connected to the host CPU
 * The shared memory region is 0x10000000 - 0x30000000
 * One-to-one DA-PA translation
-* The remoteproc driver starts one firmware instance `/lib/firmware/npx-app.elf` on the L2 core (core-id - 0) of the NPX cluster (cluster-id - 0)
-* The firmware is linked at the `0x10000000` DA-address and occupies no more than 0x1000000 bytes
+* The remoteproc driver starts three different firmware instances:
+  * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x0) - _Deployment_l2.elf_ linked at base - `0x10000000` size - `0x01000000`
+  * Firmware for NPX L1 slice 0 (cluster-id 0x0, core-id 0x1) - _Deployment_l1_0.elf_ linked at base - `0x11000000` size - `0x01000000`
+  * Firmware for NPX L1 slice 1 (cluster-id 0x0, core-id 0x2) - _Deployment_l1_1.elf_ linked at base - `0x12000000` size - `0x01000000`
 * The application helper driver reserves a region 0x20000000-0x30000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from the interrupt line 23.
 ```
 	reserved-memory {                     <--- reserve shared memory area if needed
@@ -531,7 +533,7 @@ This example describes a simple configuration for the ARC host based NPP:
 
 	npu_cfg0: npu_cfg@d3000000 {                     <--- Cluster Network config node
 		reg = <0x0 0xd3000000 0x0 0xF4000>;
-		snps,npu-slice-num = <4>; 
+		snps,npu-slice-num = <2>; 
 	};
 
 	arcsync0: arcsync@d4000000 {                     <--- ARCSync node
@@ -545,13 +547,13 @@ This example describes a simple configuration for the ARC host based NPP:
 		compatible = "snps,accel", "simple-bus";
 		#address-cells = <1>;
 		#size-cells = <1>;
-		reg = <0x0 0x1000000 0x0 0x20000000>;
+		reg = <0x0 0x10000000 0x0 0x20000000>;
 		range = <0x10000000 0x0 0x10000000 0x20000000>;
 
-		remoteproc_npx0: remoteproc_npx@0x8000000 {   <--- Remoteproc node
+		remoteproc_npx_l2: remoteproc_npx@10000000 {   <--- Remoteproc node
 			compatible = "snps,npx-rproc";
 			reg = <0x10000000 0x1000000>; 
-			firmware-name = "npx-app.elf";
+			firmware-name = "Deployment_l2.elf";
 			snps,npu-cfg = <&npu_cfg0>;
 			snps,arcsync-ctrl = <&arcsync0>;
 			snps,arcsync-cluster-id = <0x0>;
@@ -559,7 +561,27 @@ This example describes a simple configuration for the ARC host based NPP:
 			snps,auto-boot;
 		};
 
-		app_npx0: app_npx@0 {                         <--- Application node
+		remoteproc_npx_l1_0: remoteproc_npx@0x11000000 { 
+			compatible = "snps,npx-rproc";
+			reg = <0x11000000 0x1000000>; 
+			firmware-name = "Deployment_l1_0.elf";
+			snps,arcsync-ctrl = <&arcsync0>;
+			snps,arcsync-cluster-id = <0x0>;
+			snps,arcsync-core-id = <0x1>;
+			snps,auto-boot;
+		};
+
+		remoteproc_npx_l1_1: remoteproc_npx@0x12000000 { 
+			compatible = "snps,npx-rproc";
+			reg = <0x12000000 0x1000000>; 
+			firmware-name = "Deployment_l1_1.elf";
+			snps,arcsync-ctrl = <&arcsync0>;
+			snps,arcsync-cluster-id = <0x0>;
+			snps,arcsync-core-id = <0x2>;
+			snps,auto-boot;
+		};
+
+		app_npx: app_npx@0x20000000 {                         <--- Application node
 			compatible = "snps,accel-app";
 			reg = <0x20000000 0x10000000>
 			snps,arcsync-ctrl = <&arcsync0>; 
@@ -571,15 +593,15 @@ This example describes a simple configuration for the ARC host based NPP:
 ### Device tree example 2
 
 This example describes a simple configuration for an ARC host-based NPP:
-* The accelerator has two L1 slices
+* The accelerator has two L1 slices and VPX DSP
 * NPU configs MMIO at 0xd3000000
 * ARCSync MMIO is at 0xd4000000
 * ARCSync has one interrupt line connected to the host CPU - 24
 * The shared memory region is 0x10000000 - 0x40000000
 * One-to-one DA-PA translation
 * The remoteproc driver starts three different firmware instances:
-  * Firmware for VPX core (cluster-id 0x1, core-id 0x0) - _Deployment_vpx.elf_ with two loadable sections (base - `0x18000000` size - `0x01000000` and base - `0x30001000` size - `0x01000000`)
-  * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x1) - _Deployment_l2.elf_ linked at base - `0x20000000 size -0x02000000`
+  * Firmware for VPX core (cluster-id 0x1, core-id 0x0) - _Deployment_vpx.elf_ linked at base - `0x18000000` size - `0x01000000`
+  * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x1) - _Deployment_l2.elf_ linked at base - `0x20000000` size - `0x02000000`
   * Firmware for NPX L1 core (cluster-id 0x0, core-id 0x1) - _Deployment_l1.elf_ linked at base - `0x10000000` size - `0x02000000`
 * The application helper driver reserves a region 0x30000000-0x40000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from interrupt line 24.
 
@@ -600,13 +622,12 @@ This example describes a simple configuration for an ARC host-based NPP:
 		compatible = "snps,accel", "simple-bus";
 		#address-cells = <1>;
 		#size-cells = <1>;
-		reg = <0x0 0x1000000 0x0 0x30000000>;
+		reg = <0x0 0x10000000 0x0 0x30000000>;
 		ranges = <0x10000000 0x0 0x10000000 0x30000000>;
 
 		remoteproc_vpx0: remoteproc_vpx@0x18000000 {
 			compatible = "snps,vpx-rproc";
-			reg = <0x18000000 0x01000000>,
-			      <0x30001000 0x01000000>;
+			reg = <0x18000000 0x01000000>;
 			firmware-name = "Deployment_vpx.elf";
 			snps,arcsync-ctrl = <&arcsync0>;
 			snps,arcsync-core-id = <0x0>;
