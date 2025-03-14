@@ -117,6 +117,7 @@ The following steps describe how to add Synopsys accelerator drivers to a system
 
 In the buildroot environment run ```make menuconfig``` and choose desired Linux kernel version (6.6 used in the example below) :
 ```  
+ make snps_archs38_haps_defconfig
  make menuconfig
 ```
 Set the following options:
