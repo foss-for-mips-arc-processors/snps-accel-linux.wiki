@@ -311,6 +311,10 @@ _firmware_:
 
 The `snps,npu-cfg` property contains a reference (phandle) to a NPX config node. This property tells the driver to read the NPU Cluster network description from the NPX config node and perform the cluster-network setup. The NPU cluster-network setup should be done once. If the accelerator description contains several remoteproc nodes for NPX cores only the first node should contain the `snps,npu-cfg` property with the NPX config node reference.
 
+**snps,cluster-restart**
+
+When present, this property instructs the driver to perform a full reset and power-down of the NPX cluster (including all groups and cores) when the control core (identified by the `snps,npu-cfg` property) is stopped. It also triggers a full cluster start sequence each time the control core is started. This is useful for platforms that require complete cluster shutdown and reinitialization for proper power management or restart behavior.
+
 **snps,arcsync-ctrl**
 
 The `snps,acrsync-ctrl` property contains a reference (phandle) to a ARCSync node. This property allows the remoteproc driver to get the ARCSync device reference from the ```arcsync``` driver and to address the specific ARCSync control unit. If several instances of ARCSync are present in the system, different accelerators can reference a different ARCSync unit by this property.
@@ -398,6 +402,11 @@ This property describes the host processor (cluster) identifier as it is visible
 
 The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt.
 
+**interrupt-names**
+
+This optional property allows overriding the default naming of ARCSync interrupts. Default format: `arcsyncN-irqM`, where N is the ARCNet index and
+M is the ARCSync host IRQ index. If `interrupt-names` is specified, the name becomes `arcsyncN-<irqname>`, where <irqname> is the string provided in the property. This helps improve readability and traceability in `/proc/interrupts`.
+
 ### NPU Config Node Properties
 
 The remoteproc driver for the NPX processor reads properties from the NPU config  node and performs group setups and cluster-network setup. 
@@ -452,7 +461,11 @@ Number of STU channels in each group. The default value is `2`.
 
 This value tells the driver if the NPX processor has a functional-safety extension or not. The default value is `1`. If the L1 and L2 cores of the NPX processor doesn't have safety registers (no FS extension) use option `snps,cln-safety-lvl` with a value of `0`.
 
-Usage notes:
+**snps,skip-cln-setup**
+
+This property tells the driver to skip interconnect (CLN) setup during the initial bring-up of the NPX cluster or during each start of the control core (identified by the snps,npu-cfg property) when the `snps,cluster-restart` property is present. It is intended for platforms that have default interconnect configurations pre-set in hardware.
+
+__Usage notes:__
 
 All these options affect cluster-network configuration. In general, it is best to use the setup default values. The only mandatory parameters are **reg** and `snps,npu-slice-num`.
 ```
@@ -464,6 +477,8 @@ All these options affect cluster-network configuration. In general, it is best t
 The driver implements a standard CLN configuration. If this configuration is not suitable for a specific chip, some changes in code may be needed. First, check the _remoteproc/snps/npx_config.c_ file. A good starting point is the definitions in the beginning of this file.
 
 For example, some cluster-network properties, like group connections, are hardwired to specific ports according to the outgoing shuffle table. The driver implements the standard table and this table is coded in the `groups_map` array. Change the values in  this array if you need to change the connections map.
+
+If the platform has interconnect configuration pre-set in hardware, it is possible to skip interconnect setup in the driver by using the `snps,skip-cln-setup` option.
 
 ### Reserve Host CPU Physical Address Region for Cluster Shared Memory
 
@@ -535,6 +550,7 @@ This example describes a simple configuration for the ARC host based NPP:
 	npu_cfg0: npu_cfg@d3000000 {                     <--- Cluster Network config node
 		reg = <0x0 0xd3000000 0x0 0xF4000>;
 		snps,npu-slice-num = <2>; 
+		snps,skip-cln-setup; 
 	};
 
 	arcsync0: arcsync@d4000000 {                     <--- ARCSync node
@@ -556,6 +572,7 @@ This example describes a simple configuration for the ARC host based NPP:
 			reg = <0x10000000 0x1000000>; 
 			firmware-name = "Deployment_l2.elf";
 			snps,npu-cfg = <&npu_cfg0>;
+			snps,cluster-restart;
 			snps,arcsync-ctrl = <&arcsync0>;
 			snps,arcsync-cluster-id = <0x0>;
 			snps,arcsync-core-id = <0x0>;
@@ -641,6 +658,7 @@ This example describes a simple configuration for an ARC host-based NPP:
 			reg = <0x20000000 0x2000000>;
 			firmware-name = "Deployment_l2.elf";
 			snps,npu-cfg = <&npu_cfg0>;
+			snps,cluster-restart;
 			snps,arcsync-ctrl = <&arcsync0>;
 			snps,arcsync-core-id = <0x0>;
 			snps,arcsync-cluster-id = <0x0>;
