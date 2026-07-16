@@ -45,6 +45,15 @@ Switch to the required branch:
 ```
  git switch snps_accel-v5.15
 ```
+Out-of-tree branch:
+* snps_accel-out-of-tree - a standalone repository that contains only the driver sources (no full Linux kernel tree). The out-of-tree build is
+  described in the [Out-of-Tree Module Build](#out-of-tree-module-build) section below.
+
+Switch to the out-of-tree branch:
+```
+ git switch snps_accel-out-of-tree
+```
+
 ### File Hierarchy
 
 The NPX and VPX drivers location in the Linux device tree is show below.
@@ -171,6 +180,68 @@ After completing all the above changes, build the Linux image:
 ```
   make
 ```
+
+## Out-of-Tree Module Build
+
+The `snps_accel-out-of-tree` branch contains only the driver sources (no full Linux kernel tree) and provides a top-level `Makefile` and `Kbuild` to build the drivers as out-of-tree loadable modules against an already-configured, pre-built Linux kernel build directory. This is convenient when you don't want to patch the kernel source tree and only need the driver `*.ko` modules for a target that runs a matching kernel.
+
+The out-of-tree tree keeps the same in-kernel path layout, so the sources are still located under `drivers/misc/snps_accel`, `drivers/remoteproc/snps_accel`, and `include`. The top-level `Kbuild` adds the local `include` directory to the include search path and references both driver subdirectories: 
+```
+obj-m += drivers/misc/snps_accel/
+obj-m += drivers/remoteproc/snps_accel/
+```
+
+The target kernel config must enable loadable modules (`CONFIG_MODULES=y`), otherwise Kbuild rejects external module builds.
+
+**Build environment**
+
+Set up the cross toolchain and point the build at your kernel build directory. For an ARM64 host:
+```
+ export PATH=$PATH:/opt/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu/bin
+ export CROSS_COMPILE=aarch64-none-linux-gnu-
+ export ARCH=arm64
+ export KERNEL_DIR=/path/to/linux
+```
+The top-level `Makefile` assigns `KERNEL_DIR` to `KDIR`. You can set `KERNEL_DIR` once in the environment, or pass `KDIR` explicitly on every `make` command line. If you use separate kernel source and output directories, set `KERNEL_DIR` (or `KDIR`) to the build output directory.
+
+**Building the modules**
+
+From the top of the `snps_accel-out-of-tree` tree:
+```
+ make
+```
+or with an explicit kernel directory:
+```
+ make KDIR=/path/to/linux-6.6
+```
+By default the `Makefile` passes `CONFIG_SNPS_ARCSYNC=m CONFIG_SNPS_ACCEL_APP=m CONFIG_SNPS_ACCEL_RPROC=m`. To build only selected modules, override the config values through the `SNPS_CONFIG` variable, for example:
+```
+ make KDIR=/path/to/linux-6.6 \
+      SNPS_CONFIG="CONFIG_SNPS_ARCSYNC=m CONFIG_SNPS_ACCEL_APP=n CONFIG_SNPS_ACCEL_RPROC=m" \
+      install
+```
+To build the drivers with debug messages enabled (`dev_dbg()` output), pass `DEBUG=1`, which adds `-DDEBUG` to the compiler flags for all drivers:
+```
+ make DEBUG=1
+```
+
+**Installing the modules**
+
+Use the standard kernel module install layout under
+`<INSTALL_MOD_PATH>/lib/modules/<kernel-release>/...`:
+```
+ make KDIR=/path/to/linux \
+      modules_install INSTALL_MOD_PATH=/tmp/linux-build-mod-install
+```
+`modules_install` works best when `INSTALL_MOD_PATH` points to a tree that already contains modules installed during your kernel build, so that `modprobe` can resolve dependencies when loading the drivers.
+
+Alternatively, use the flat gather install target to collect all built `*.ko` files into a single directory (`build/modules` by default):
+```
+ make install
+```
+You can then copy the modules to the target system and load them with `insmod`.
+
+The out-of-tree build validates the drivers against newer kernels; the sources handle the kernel API changes introduced up to Linux 6.12.
 
 ## Device Tree Source (DTS) Bindings
 
@@ -346,6 +417,9 @@ This property tells the driver to upload firmware and start cores during the dri
 		reg = <0x20000000 0x10000000>;
 		snps,arcsync-ctrl = <&arcsync0>;
 		interrupts = <23>;
+		snps,dma-bits = <32>;
+		snps,pgprot-bits = <1>;
+		memory-region = <&dma_pool0>;
 	};
 ```
 
@@ -371,6 +445,23 @@ The `snps,acrsync-ctrl` property contains a reference (phandle) to an ARCSync no
 The `interrupts` property contains an interrupt specifier that describes the specific interrupt line. The `interrupts` property is the default device-tree property. For a full technical description, see the ePAPR v1.1 specification.
 The specifier in the `interrupts` property must match with one of IRQs in the ARCSync node. The driver doesn't install its own interrupt-service routine, but instead uses this number to request notifications from the ARCsync driver. The driver reads only the first interrupt specifier and can work only with one interrupt.
 
+**snps,dma-bits**
+
+This optional property specifies the width (in bits) of the DMA address mask used for the application device when allocating and mapping DMA buffers (`dma-bufs`). The default value is `32`. Set this property to a larger value (for example, `40`) on platforms where the accelerator and the DMA-capable devices can address more than 32 bits of memory. The value is applied to both the streaming and coherent DMA masks of the application device.
+
+**snps,pgprot-bits**
+
+This optional property selects the page-protection (caching) attributes the driver applies when a user-space application maps the shared-memory region (the region described by the `reg` property) into its address space. Supported values:
+
+* `0` – map the shared memory as non-cached.
+* `1` – map the shared memory as write-combining (the default).
+
+If the property is omitted, the driver uses write-combining.
+
+**memory-region**
+
+This optional property contains one or more phandles to reserved-memory nodes used as the pools from which the driver allocates DMA buffers (`dma-bufs`) for this application device. The property replaces reliance on the global system CMA pool and lets the integrator dedicate specific reserved regions to a given accelerator application. See [Usage of Memory Regions for DMA Buffers](#usage-of-memory-regions-for-dma-buffers) for the allocation behavior with one or several regions and for the interaction with an IOMMU.
+
 ### ARCSync Driver Node Properties
 ```
 	arcsync0: arcsync@d4000000 {
@@ -384,7 +475,17 @@ The specifier in the `interrupts` property must match with one of IRQs in the AR
 
 **compatible**
 
-The ARCSync node must contain an `"snps,arcsync"` `compatible` label. For each node with this label the `snps_arcsync` driver creates a device instance.
+The ARCSync node must contain a `compatible` label. For each node with this label the `snps_arcsync` driver creates a device instance. 
+Two `compatible` labels are supported:
+
+```"snps,arcsync"``` – the ARCSync unit uses the physical (non-virtualized) host interrupt path. This is the default for platforms without ARCSync virtualization.
+
+```"snps,arcsync-virt"``` – the ARCSync uses the virtualized (per-VM) host interrupt path. Use this label on platforms where the host runs as a virtual machine (VM) behind the ARCSync virtualization. Virtualization is supported only by ARCSync IP version 2; if the driver detects an ARCSync v1 IP, it falls back to the physical interrupt path and prints a warning. See [Virtual and Non-Virtual Interrupts](#virtual-and-non-virtual-interrupts) for details.
+
+To enable virtual interrupt support, add `snps,arcsync-virt` to the ARCSync node's compatible property.
+```
+compatible = "snps,arcsync-virt", "snps,arcsync";
+```
 
 **reg**
 
@@ -397,15 +498,63 @@ The logical ARCSync (ARCnet) identifier. This option can be skipped. The default
 **snps,host-cluster-id**
 
 This property describes the host processor (cluster) identifier as it is visible to the ARCsync interface. This value is needed for the ARCsync driver to calculate the offset in the ARCSync MMIO to manage host interrupts (for interrupt ACK).
+On an ARC host (`CONFIG_ISA_ARCV2`), if this property is omitted the driver reads the host cluster ID and core ID from the ARC identity and cluster ID auxiliary registers. On other architectures, if this property is omitted the default host cluster ID `0x2` is used.
+
+**snps,host-core-id**
+
+The host processor core identifier inside its cluster, as it is visible to the ARCSync interface. This property is optional and defaults to `0`. It is used together with `snps,host-cluster-id` to build the effective host core ID for the physical (non-virtualized) interrupt ACK path. In the virtualized interrupt path only the host cluster ID is used, so this property has no effect there.
+
+**snps,vdk-fix**
+
+This optional boolean property enables a workaround for the VDK (Virtualizer Development Kit) model. When present, the driver reduces the reported cluster count by one and writes the interrupt vector table (IVT) address to the ARCSync core registers without the usual right shift. Use this property only on VDK-based simulation platforms that require it.
+
+**snps,irqs-per-vm**
+
+This optional property applies only when the virtualized interrupt path is used (the `"snps,arcsync-virt"` compatible label). It specifies how many host interrupt lines belong to each VM. The default value is `1` (the one-IRQ-per-VM layout). The interrupt specifiers in the `interrupts` property are grouped by VM: the first `snps,irqs-per-vm` interrupts belong to VM 0, the next group to VM 1, and so on. The driver uses this value to map each linear interrupt index to a (VM ID, per-VM IRQ index) pair when computing the per-VM EID ACK register offsets. See [Virtual and Non-Virtual Interrupts](#virtual-and-non-virtual-interrupts).
 
 **interrupts**
 
-The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt.
+The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt. The driver supports up to `ARCSYNC_HOST_MAX_IRQS` (16) interrupt lines; if more are specified, only the first 16 are used.
 
 **interrupt-names**
 
 This optional property allows overriding the default naming of ARCSync interrupts. Default format: `arcsyncN-irqM`, where N is the ARCNet index and
 M is the ARCSync host IRQ index. If `interrupt-names` is specified, the name becomes `arcsyncN-<irqname>`, where <irqname> is the string provided in the property. This helps improve readability and traceability in `/proc/interrupts`.
+
+### Virtual and Non-Virtual Interrupts
+
+The ARCSync unit signals the host by raising interrupts and expects the host to acknowledge (ACK) them by writing its own identifier into a dedicated EID ACK register. The location of that ACK register depends on whether the host uses the physical (non-virtualized) or the virtualized interrupt path. The `snps_arcsync` driver selects the path from the `compatible` label of the ARCSync node and computes the ACK register offset for every host interrupt once, at probe time.
+
+**Non-virtual (physical) interrupts**
+
+Selected by the `"snps,arcsync"` `compatible` label. The host is addressed by an effective core ID built from `snps,host-cluster-id` and `snps,host-core-id` (or read from the ARC auxiliary registers on an ARC host). The EID ACK register offset is computed per host core ID and per interrupt line index. This path is available on both ARCSync v1 and v2.
+
+Example of a non-virtual ARCSync node with two interrupt lines:
+```
+	arcsync0: arcsync@d4000000 {
+		compatible = "snps,arcsync";
+		reg = <0x0 0xd4000000 0x0 0x1000000>;
+		snps,host-cluster-id = <0x2>;
+		interrupts = <23>, <22>;
+	};
+```
+
+**Virtual (per-VM) interrupts**
+
+Selected by the `"snps,arcsync-virt"` `compatible` label and supported only by ARCSync IP version 2. In a virtualized mode the host is addressed by its cluster ID only (`snps,host-cluster-id`), which is used as the virtual processor index into the per-VM EID registers.
+
+The `interrupts` specifiers are laid out as a flat list that is grouped into VMs according to `snps,irqs-per-vm`. For each interrupt the driver derives its VM ID and its index within that VM and precomputes the matching per-VM EID ACK register offset. With the default `snps,irqs-per-vm = <1>`, each interrupt line corresponds to a separate VM.
+
+Example of a virtual ARCSync node where two interrupt lines belong to a single VM:
+```
+	arcsync0: arcsync@d4000000 {
+		compatible = "snps,arcsync-virt", "snps,arcsync";
+		reg = <0x0 0xd4000000 0x0 0x1000000>;
+		snps,host-cluster-id = <0x2>;
+		snps,irqs-per-vm = <2>;
+		interrupts = <23>, <22>;
+	};
+```
 
 ### NPU Config Node Properties
 
@@ -520,6 +669,53 @@ reserved-memory {
 	};
 };
 ```
+### Usage of Memory Regions for DMA Buffers
+
+Instead of relying on the single global (default) CMA pool, the application helper driver can allocate `dma-bufs` from one or several dedicated reserved-memory regions bound to a specific application node through the `memory-region` property. This lets the integrator reserve separate physical memory pools for different accelerator applications. Each referenced reserved-memory node should be a `shared-dma-pool` (with the `reusable` property) so that the DMA framework can allocate contiguous buffers from it through CMA.
+
+The driver handles the `memory-region` property as follows:
+
+* **No `memory-region` property** – the driver falls back to the default device DMA   allocations (system memory, or the global CMA pool if configured).
+* **A single region** – the region is bound directly to the application device, and all `dma-bufs` are allocated from it.
+* **Several regions** – the driver creates a child device for each region (up to 16 regions) and binds each child to its reserved-memory node. When a `dma-buf` is allocated, the driver tries the regions in order until an allocation succeeds. This multi-region memory confinement is not supported when an IOMMU is enabled.
+
+Example of an application node using two dedicated DMA pools:
+```
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		dma_pool0: buffer@c0000000 {
+			compatible = "shared-dma-pool";
+			reusable;
+			reg = <0x0 0xC0000000 0x0 0x10000000>;
+		};
+
+		dma_pool1: buffer@d0000000 {
+			compatible = "shared-dma-pool";
+			reusable;
+			reg = <0x0 0xD0000000 0x0 0x10000000>;
+		};
+	};
+
+	...
+
+	app_npx0: app_npx@20000000 {
+		compatible = "snps,accel-app";
+		reg = <0x20000000 0x10000000>;
+		snps,arcsync-ctrl = <&arcsync0>;
+		interrupts = <23>;
+		memory-region = <&dma_pool0>, <&dma_pool1>;
+	};
+```
+
+### IOMMU Support
+
+If the platform has an IOMMU and the application device is placed behind it (through the standard `iommus` device-tree property), the driver configures DMA/IOMMU for the application device and allocates DMA buffers that are IOMMU-translated. At probe time the driver reports whether the buffers are `IOMMU-translated` or `physically addressed`. When the device is IOMMU-backed, address translation is handled by the IOMMU, so at most one `memory-region` is used (if several are specified, the driver uses only the first and prints a warning); otherwise system memory allocations are
+used.
+
+On platforms where the scalar accesses from the ARC cores of the NPX/VPX devices to system RAM go through a CBU bus behind an IOMMU, and where those accesses must not be translated, the remoteproc driver can install an identity (bypass) IOMMU domain for the remote-processor device. This behavior is controlled by the `CONFIG_SNPS_ACCEL_RPROC_CBU_IOMMU_BYPASS` kernel configuration option, which depends on `IOMMU_API`. It is intended for the Xilinx Zynq development platform; unless your platform requires this workaround, leave it disabled.
 
 ### Device tree example 1
 
