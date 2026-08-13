@@ -565,9 +565,13 @@ The driver finds this node by the `phandle` reference in the `snps,npu-cfg` prop
 		reg = <0x0 0xd3000000 0x0 0xF4000>;
 		snps,npu-slice-num = <4>;
 		snps,npu-group-num = <1>;
+		snps,cln-revision = <0>;
 		snps,cln-map-start = <0xE0000000>;
 		snps,csm-size = <0x4000000>;
+		snps,csm-window = <0x4000000>;
 		snps,csm-banks-per-group = <8>;
+		snps,csm-bank-lsb = <12>;
+		snps,l2-dccm-size = <0x80000>;
 		snps,stu-per-group = <2>;
 		snps,cln-safety-lvl = <1>;
 	};
@@ -576,6 +580,15 @@ The driver finds this node by the `phandle` reference in the `snps,npu-cfg` prop
 **reg**
 
 This property contains the address and size of the NPX AXI configuration interface MMIO.
+
+**snps,cln-revision**
+
+Cluster Network (CLN) hardware revision. Selects the CLN port shuffle map and related aperture programming:
+
+- `0` – CLN 1.0 (default)
+- `1` – CLN 1.5
+
+CLN 1.5 uses a different group-to-port mapping, programs additional CBU apertures and uses a different bottom-matrix local destination. Use `snps,cln-revision = <1>` on platforms with a CLN 1.5 interconnect.
 
 **snps,npu-slice-num**
 
@@ -598,9 +611,26 @@ The start offset (address) of DMI mappings in the cluster-network address space.
 
 The size of the NPX Cluster Shared Memory (CSM). This property can be skipped. The default value is 64 Mb (`0x4000000`).
 
+**snps,csm-window**
+
+Fixed CSM address-decode window in the CLN map. The driver uses this value (not `snps,csm-size`) to build CSM region masks. The default value is 64 Mb (`0x4000000`).
+
 **snps,csm-banks-per-group**
 
 Number of L2 CSM banks in each group. If this property is not specified, the default value is used. Default is `8`.
+
+**snps,csm-bank-lsb**
+
+Log2 of the CSM bank granularity (address-decode shift) and corresponds to the bottom-matrix aperture shift. Default values:
+
+- `12` – 4 KB banks (CLN 1.0 default when the property is omitted)
+- `10` – 1 KB banks (CLN 1.5 default when the property is omitted and `snps,cln-revision = <1>`)
+
+If this property is present, its value overrides the revision-based default for both CSM bank geometry and bottom-matrix local decode.
+
+**snps,l2-dccm-size**
+
+Size of the L2 DCCM window (not actual DCCM size) programmed in the CLN address maps. The default value is 512 KB (`0x80000`).
 
 **snps,stu-per-group**
 
@@ -623,9 +653,9 @@ All these options affect cluster-network configuration. In general, it is best t
 		snps,npu-slice-num = <4>;
 	};
 ```
-The driver implements a standard CLN configuration. If this configuration is not suitable for a specific chip, some changes in code may be needed. First, check the _remoteproc/snps/npx_config.c_ file. A good starting point is the definitions in the beginning of this file.
+The driver implements a standard CLN configuration for CLN 1.0 and CLN 1.5. Select the layout with `snps,cln-revision`. If this configuration is not suitable for a specific chip, some changes in code may be needed. First, check the _remoteproc/snps_accel/npx_config.c_ file. A good starting point is the definitions in the beginning of this file.
 
-For example, some cluster-network properties, like group connections, are hardwired to specific ports according to the outgoing shuffle table. The driver implements the standard table and this table is coded in the `groups_map` array. Change the values in  this array if you need to change the connections map.
+For example, some cluster-network properties, like group connections, are hardwired to specific ports according to the outgoing shuffle table. The driver implements revision-specific tables (for CLN 1.0 and for CLN 1.5). Change those tables if you need a non-standard connections map.
 
 If the platform has interconnect configuration pre-set in hardware, it is possible to skip interconnect setup in the driver by using the `snps,skip-cln-setup` option.
 
