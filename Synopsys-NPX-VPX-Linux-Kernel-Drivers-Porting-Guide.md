@@ -512,6 +512,11 @@ This optional boolean property enables a workaround for the VDK (Virtualizer Dev
 
 This optional property applies only when the virtualized interrupt path is used (the `"snps,arcsync-virt"` compatible label). It specifies how many host interrupt lines belong to each VM. The default value is `1` (the one-IRQ-per-VM layout). The interrupt specifiers in the `interrupts` property are grouped by VM: the first `snps,irqs-per-vm` interrupts belong to VM 0, the next group to VM 1, and so on. The driver uses this value to map each linear interrupt index to a (VM ID, per-VM IRQ index) pair when computing the per-VM EID ACK register offsets. See [Virtual and Non-Virtual Interrupts](#virtual-and-non-virtual-interrupts).
 
+**snps,default-vm-map**
+
+This optional boolean property programs a default virtual-machine to virtual-processor (VM/VP) map at probe time. When present, the driver writes a one-to-one mapping of physical cluster IDs into the ARCSync VM map: for every VM, each VP entry is marked valid and assigned the corresponding cluster index (`VP 0` → cluster `0`, `VP 1` → cluster `1`, and so on).
+Some user-space runtimes use virtual events and virtual interrupts and require this identity map to be in place before they start. Leave the property out if the runtime or firmware programs the VM map itself.
+
 **interrupts**
 
 The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt. The driver supports up to `ARCSYNC_HOST_MAX_IRQS` (16) interrupt lines; if more are specified, only the first 16 are used.
@@ -542,6 +547,7 @@ Example of a non-virtual ARCSync node with two interrupt lines:
 **Virtual (per-VM) interrupts**
 
 Selected by the `"snps,arcsync-virt"` `compatible` label and supported only by ARCSync IP version 2. In a virtualized mode the host is addressed by its cluster ID only (`snps,host-cluster-id`), which is used as the virtual processor index into the per-VM EID registers.
+Runtimes that rely on virtual events and virtual interrupts typically also need `snps,default-vm-map` on the ARCSync node so the driver installs an identity VM/VP map at probe.
 
 The `interrupts` specifiers are laid out as a flat list that is grouped into VMs according to `snps,irqs-per-vm`. For each interrupt the driver derives its VM ID and its index within that VM and precomputes the matching per-VM EID ACK register offset. With the default `snps,irqs-per-vm = <1>`, each interrupt line corresponds to a separate VM.
 
