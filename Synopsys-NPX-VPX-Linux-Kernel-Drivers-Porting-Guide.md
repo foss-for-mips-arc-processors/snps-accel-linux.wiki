@@ -256,7 +256,7 @@ The `snps_accel_app` driver creates an accelerator instance for each node.
 Each accelerator node may have one or several remoteproc nodes with a description of the core or cores and the firmware that runs on these cores. Each remoteproc node must have a `compatible` label: ```"snps,npx-rproc"``` or ```"snps,vpx-rproc"```.
 Based on the properties in the remoteproc node the `snps_accel_rproc` driver configures NPX or VPX groups and cores and starts execution of the firmware.
 
-Each accelerator node may have one or several application nodes with a description of the resources accessible to the user-space drivers and user-space clients. Each application node must have a `compatible` label ```"snps,accel-app"```. For each node with this label the `snps_accel_app` driver creates an application device instance and creates character device with index in ```/dev/snps/arcnet<N>/app<M>```, where `<M>` is the device index, and `<N>` is the index of ARCnet (ARCSync).
+Each accelerator node may have one or several application nodes with a description of the resources accessible to the user-space drivers and user-space clients. Each application node must have a `compatible` label ```"snps,accel-app"```. For each node with this label the `snps_accel_app` driver creates an application device instance and creates character device with index in ```/dev/snps/arcnet<N>/app<M>```, where `<M>` is the device index, and `<N>` is the index of ARCnet (ARCSync). Optionally, an application node references its main NPX/VPX remoteproc through the ```snps,main-rproc``` property so user space can query host and target cluster/VP IDs through ```SNPS_ACCEL_IOCTL_INFO_CLUSTER```.
 
 For example, for a configuration with two different firmware instances for NPX cores and one firmware instance for an VPX core and separate Linux host applications for NPX and VPX, the configuration of nodes in DTS has the following high-level structure.
 ```
@@ -390,6 +390,12 @@ When present, this property instructs the driver to perform a full reset and pow
 
 The `snps,acrsync-ctrl` property contains a reference (phandle) to a ARCSync node. This property allows the remoteproc driver to get the ARCSync device reference from the ```arcsync``` driver and to address the specific ARCSync control unit. If several instances of ARCSync are present in the system, different accelerators can reference a different ARCSync unit by this property.
 
+**snps,main-rproc**
+
+This optional property is a phandle to the remoteproc node of the application's main NPX/VPX target (`"snps,npx-rproc"` or `"snps,vpx-rproc"`). The driver reads `snps,arcsync-cluster-id` and the first `snps,arcsync-core-id` from that node to build `target_cluster_id` for `SNPS_ACCEL_IOCTL_INFO_CLUSTER` ioctl. In virtualized ARCSync mode (`"snps,arcsync-virt"`), the ioctl returns the VP ID from `snps,arcsync-cluster-id`. In physical mode, it returns the packed ARCSync core ID `(cluster << corenum_width) | core`. If the phandle is omitted, `target_cluster_id` defaults to `0`.
+ 
+Each application has a single main target with an IPC channel to the host, and `snps,main-rproc` references the node of that target.
+
 **snps,arcsync-cluster-id**
 
 This property tells the driver the accelerator cluster identifier (cluster number) visible to the ARCSync interface. Each processor (cluster) in the system controlled by the ARCSync unit has a unique cluster identifier. The driver uses this identifier to calculate the core ID and to send control commands to the cores though the ARCSync driver. This property is not an array; only one cluster number can be specified.
@@ -416,6 +422,7 @@ This property tells the driver to upload firmware and start cores during the dri
 		compatible = "snps,accel-app";
 		reg = <0x20000000 0x10000000>;
 		snps,arcsync-ctrl = <&arcsync0>;
+		snps,main-rproc = <&remoteproc_npx0>;
 		interrupts = <23>;
 		snps,dma-bits = <32>;
 		snps,pgprot-bits = <1>;
@@ -835,6 +842,7 @@ This example describes a simple configuration for the ARC host based NPP:
 			compatible = "snps,accel-app";
 			reg = <0x20000000 0x10000000>
 			snps,arcsync-ctrl = <&arcsync0>; 
+			snps,main-rproc = <&remoteproc_npx_l2>;
 			interrupts = <23>;
 		};
 	};
@@ -911,6 +919,7 @@ This example describes a simple configuration for an ARC host-based NPP:
 			compatible = "snps,accel-app";
 			reg = <0x30000000 0x10000000>;
 			snps,arcsync-ctrl = <&arcsync0>;
+			snps,main-rproc = <&remoteproc_npx0>;
 			interrupts = <24>;
 		};
 	};
