@@ -423,7 +423,8 @@ This property tells the driver to upload firmware and start cores during the dri
 		reg = <0x20000000 0x10000000>;
 		snps,arcsync-ctrl = <&arcsync0>;
 		snps,main-rproc = <&remoteproc_npx0>;
-		interrupts = <23>;
+		interrupt-parent = <&arcsync0>;
+		interrupts = <0>;
 		snps,dma-bits = <32>;
 		snps,pgprot-bits = <1>;
 		memory-region = <&dma_pool0>;
@@ -449,8 +450,23 @@ The `snps,acrsync-ctrl` property contains a reference (phandle) to an ARCSync no
 
 **interrupts**
 
-The `interrupts` property contains an interrupt specifier that describes the specific interrupt line. The `interrupts` property is the default device-tree property. For a full technical description, see the ePAPR v1.1 specification.
-The specifier in the `interrupts` property must match with one of IRQs in the ARCSync node. The driver doesn't install its own interrupt-service routine, but instead uses this number to request notifications from the ARCsync driver. The driver reads only the first interrupt specifier and can work only with one interrupt.
+The application node takes its host doorbell from the ARCSync irqdomain. The specifier is a single cell, the host-line index (hwirq) in the ARCSync node's `interrupts` list. Index `0` is the first parent line, `1` the second, and so on. The driver reads only the first specifier and requests that Linux irq with `request_irq()`. Several application nodes may share the same hwirq. Each is woken when the doorbell fires.
+
+Point the node at the ARCSync interrupt controller with either form:
+
+```
+interrupt-parent = <&arcsync0>;
+interrupts = <0>;
+```
+
+```
+interrupts-extended = <&arcsync0 0>;
+```
+
+`interrupts-extended` is useful when the application node already has another `interrupt-parent`. Both forms resolve to the same domain irq.
+
+An existing tree that still repeats the parent interrupt number (the same specifier as one entry of the ARCSync `interrupts` property, for example `interrupts = <23>`) still resolves to that domain irq. New trees should use the hwirq index.
+
 
 **snps,dma-bits**
 
@@ -476,6 +492,8 @@ This optional property contains one or more phandles to reserved-memory nodes us
 		reg = <0x0 0xd4000000 0x0 0x1000000>;
 		snps,arcnet-id = <0x0>
 		snps,host-cluster-id = <0x2>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
 		interrupts = <23>, <22>;
 	};
 ```
@@ -524,14 +542,17 @@ This optional property applies only when the virtualized interrupt path is used 
 This optional boolean property programs a default virtual-machine to virtual-processor (VM/VP) map at probe time. When present, the driver writes a one-to-one mapping of physical cluster IDs into the ARCSync VM map: for every VM, each VP entry is marked valid and assigned the corresponding cluster index (`VP 0` → cluster `0`, `VP 1` → cluster `1`, and so on).
 Some user-space runtimes use virtual events and virtual interrupts and require this identity map to be in place before they start. Leave the property out if the runtime or firmware programs the VM map itself.
 
+**interrupt-controller** and **#interrupt-cells**
+
+The ARCSync node is an interrupt controller. `#interrupt-cells` must be `<1>`. The cell is the host-line index into this node's `interrupts` list (the irqdomain hwirq). Consumer nodes, including `snps,accel-app`, reference that index through `interrupt-parent` and `interrupts`, or through `interrupts-extended`.
+
 **interrupts**
 
-The `interrupts` property contains `interrupt` specifiers that describe specific ARCSync interrupt lines. The ARCSync control unit may have several interrupt lines connected to the host CPU. The ARCSync driver reads all interrupt specifiers from the interrupts properties and sets the interrupt-service routine for each interrupt. The driver supports up to `ARCSYNC_HOST_MAX_IRQS` (16) interrupt lines; if more are specified, only the first 16 are used.
+The `interrupts` property lists the parent interrupt lines that connect ARCSync to the host interrupt controller (the GIC, or the platform controller named by this node's `interrupt-parent`). Each specifier is one host doorbell. The driver chains a handler on every line: it acknowledges the EID register and dispatches the matching irqdomain irq. It supports up to `ARCSYNC_HOST_MAX_IRQS` (16) lines. Extra specifiers are ignored.
 
 **interrupt-names**
 
-This optional property allows overriding the default naming of ARCSync interrupts. Default format: `arcsyncN-irqM`, where N is the ARCNet index and
-M is the ARCSync host IRQ index. If `interrupt-names` is specified, the name becomes `arcsyncN-<irqname>`, where <irqname> is the string provided in the property. This helps improve readability and traceability in `/proc/interrupts`.
+This optional property names the parent lines. The default format is `arcsyncN-irqM`, where N is the ARCNet index and M is the host-line index. If `interrupt-names` is set, the name is `arcsyncN-<irqname>`. The names are used in debug prints.
 
 ### Virtual and Non-Virtual Interrupts
 
@@ -547,6 +568,8 @@ Example of a non-virtual ARCSync node with two interrupt lines:
 		compatible = "snps,arcsync";
 		reg = <0x0 0xd4000000 0x0 0x1000000>;
 		snps,host-cluster-id = <0x2>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
 		interrupts = <23>, <22>;
 	};
 ```
@@ -565,6 +588,8 @@ Example of a virtual ARCSync node where two interrupt lines belong to a single V
 		reg = <0x0 0xd4000000 0x0 0x1000000>;
 		snps,host-cluster-id = <0x2>;
 		snps,irqs-per-vm = <2>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
 		interrupts = <23>, <22>;
 	};
 ```
@@ -748,7 +773,7 @@ Example of an application node using two dedicated DMA pools:
 		compatible = "snps,accel-app";
 		reg = <0x20000000 0x10000000>;
 		snps,arcsync-ctrl = <&arcsync0>;
-		interrupts = <23>;
+		interrupts-extended = <&arcsync0 0>;
 		memory-region = <&dma_pool0>, <&dma_pool1>;
 	};
 ```
@@ -773,7 +798,7 @@ This example describes a simple configuration for the ARC host based NPP:
   * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x0) - _Deployment_l2.elf_ linked at base - `0x10000000` size - `0x01000000`
   * Firmware for NPX L1 slice 0 (cluster-id 0x0, core-id 0x1) - _Deployment_l1_0.elf_ linked at base - `0x11000000` size - `0x01000000`
   * Firmware for NPX L1 slice 1 (cluster-id 0x0, core-id 0x2) - _Deployment_l1_1.elf_ linked at base - `0x12000000` size - `0x01000000`
-* The application helper driver reserves a region 0x20000000-0x30000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from the interrupt line 23.
+* The application helper driver reserves a region 0x20000000-0x30000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from host doorbell 0 (parent interrupt 23).
 ```
 	reserved-memory {                     <--- reserve shared memory area if needed
 		#address-cells = <2>;              to exclude from the system ram
@@ -795,7 +820,9 @@ This example describes a simple configuration for the ARC host based NPP:
 	arcsync0: arcsync@d4000000 {                     <--- ARCSync node
 		compatible = "snps,arcsync";
 		reg = <0x0 0xd4000000 0x0 0x1000000>;
-		snps,host-cluster-id = <0x2>; 
+		snps,host-cluster-id = <0x2>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
 		interrupts = <23>, <22>;
 	};
 
@@ -843,7 +870,8 @@ This example describes a simple configuration for the ARC host based NPP:
 			reg = <0x20000000 0x10000000>
 			snps,arcsync-ctrl = <&arcsync0>; 
 			snps,main-rproc = <&remoteproc_npx_l2>;
-			interrupts = <23>;
+			interrupt-parent = <&arcsync0>;
+			interrupts = <0>;
 		};
 	};
 ```
@@ -861,7 +889,7 @@ This example describes a simple configuration for an ARC host-based NPP:
   * Firmware for VPX core (cluster-id 0x1, core-id 0x0) - _Deployment_vpx.elf_ linked at base - `0x18000000` size - `0x01000000`
   * Firmware for NPX L2 core (cluster-id 0x0, core-id 0x1) - _Deployment_l2.elf_ linked at base - `0x20000000` size - `0x02000000`
   * Firmware for NPX L1 core (cluster-id 0x0, core-id 0x1) - _Deployment_l1.elf_ linked at base - `0x10000000` size - `0x02000000`
-* The application helper driver reserves a region 0x30000000-0x40000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from interrupt line 24.
+* The application helper driver reserves a region 0x30000000-0x40000000 in the accelerator shared memory for access by the firmware runtime and the host user-space driver. The application helper driver receives notifications from host doorbell 0 (parent interrupt 24).
 
 ```
 	npu_cfg0: npu_cfg@d3000000 {
@@ -873,6 +901,8 @@ This example describes a simple configuration for an ARC host-based NPP:
 		compatible = "snps,arcsync";
 		reg = <0x0 0xd4000000 0x0 0x1000000>;
 		snps,host-cluster-id = <0x2>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
 		interrupts = <24>;
 	};
 
@@ -920,7 +950,7 @@ This example describes a simple configuration for an ARC host-based NPP:
 			reg = <0x30000000 0x10000000>;
 			snps,arcsync-ctrl = <&arcsync0>;
 			snps,main-rproc = <&remoteproc_npx0>;
-			interrupts = <24>;
+			interrupts-extended = <&arcsync0 0>;
 		};
 	};
 ```
